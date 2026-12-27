@@ -1,0 +1,9 @@
+{"version": 1, "values": [
+  {"name": "intervalle de recherche", "group": "recherche", "value": 6, "unit": "h", "source": "src/worker.rs SCAN_EVERY"},
+  {"name": "prix maximal accepté", "group": "sécurité", "value": 0, "unit": "€", "source": "demande de la personne"},
+  {"name": "délai avant de laisser le jeu à la personne", "group": "ajout", "value": 90, "unit": "s", "estimated": true},
+  {"name": "abandon d'un ajout", "group": "ajout", "value": 600, "unit": "s", "estimated": true},
+  {"name": "longueur minimale du mot de passe", "group": "sécurité", "value": 8, "unit": "caractères", "source": "src/vault.rs MIN_PASSWORD"},
+  {"name": "erreurs de mot de passe avant effacement", "group": "sécurité", "value": 3, "unit": "erreurs", "source": "src/vault.rs MAX_TRIES"},
+  {"name": "pays des offres", "group": "recherche", "value": "FR", "estimated": true}
+]}

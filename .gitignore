@@ -1,0 +1,20 @@
+# Artefacts de compilation et dossiers de travail
+/target
+/tgt2
+/shots
+
+# Exécutables livrés (reconstructibles)
+/portable
+*.exe
+
+# Données personnelles (coffres chiffrés)
+data/
+
+# Scripts de débogage jetables
+p.py
+*.json
+!Cargo.json
+!mechanics.json
+
+# Config de build locale (contient des chemins de ce PC)
+build-local.toml

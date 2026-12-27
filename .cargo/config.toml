@@ -1,0 +1,11 @@
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    # Control Flow Guard : durcit l'exe contre le détournement du flot d'exécution.
+    "-C", "control-flow-guard",
+    # Les DLL système importées sont chargées depuis System32, jamais depuis le dossier de l'exe.
+    "-C", "link-arg=/DEPENDENTLOADFLAG:0x800",
+    # Remplace le chemin des dépendances par un préfixe neutre (aucun nom d'utilisateur dans l'exe).
+    # Les sources sont compilées depuis un CARGO_HOME hors du profil (ex. C:\cargo-pfgc).
+    '--remap-path-prefix=C:\cargo-pfgc=cargo',
+]
