@@ -6,7 +6,7 @@
 
 **Trouve les jeux PC offerts en ce moment et les ajoute à vos bibliothèques.**
 
-![Version](https://img.shields.io/badge/version-1.4-84BEA0)
+![Version](https://img.shields.io/badge/version-1.5-84BEA0)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-édition%202024-B7410E?logo=rust&logoColor=white)
 ![Interface](https://img.shields.io/badge/interface-egui-84BEA0)
@@ -35,6 +35,7 @@ Elle ne retient que les jeux à **0**, c'est-à-dire avec une remise de 100 %.
 | 🤖 **Ajout automatique** | Ajoute tout seul les nouveaux jeux des comptes connectés. **Désactivé par défaut.** |
 | 🖼️ **Liste claire** | Miniature, prix habituel et date de fin de chaque jeu, classés par boutique. |
 | 🎛️ **Filtres** | Masquez des plateformes ou les jeux déjà dans votre bibliothèque. |
+| 🎨 **Thèmes** | Patate (sombre), Clair, Océan ou Ambre, au choix. |
 | 🔔 **Mises à jour** | Au démarrage, l'appli vérifie si une version plus récente est publiée sur GitHub. Rien ne s'installe tout seul. |
 | 🔐 **Coffres chiffrés** | Plusieurs coffres nommés, chacun avec ses comptes et son mot de passe. |
 | 🙋 **Reprise à la main** | Si une boutique demande un captcha ou une date de naissance, le bouton « Terminer » vous laisse finir. |
@@ -58,9 +59,13 @@ Certaines offres Steam sont des clés à retirer sur un autre site. Elles sont s
 |:---:|:---:|:---:|
 | <img src="docs/coffres.png" alt="Liste des coffres, avec les boutons Renommer et Ouvrir"> | <img src="docs/creation.png" alt="Formulaire de création : nom et mot de passe à saisir deux fois"> | <img src="docs/ouverture.png" alt="Saisie du mot de passe, avec le nombre d'essais restants"> |
 
-**Onglet Paramètres** : plateformes affichées, jeux déjà possédés, mises à jour et notes de version.
+**Onglet Paramètres** : thème, plateformes affichées, jeux déjà possédés, mises à jour et notes de version.
 
-<img src="docs/parametres.png" width="900" alt="Onglet Paramètres : une case par plateforme, option pour cacher les jeux possédés et notes de version">
+<img src="docs/parametres.png" width="900" alt="Onglet Paramètres : choix du thème, une case par plateforme et option pour cacher les jeux possédés">
+
+**Thème Clair**
+
+<img src="docs/theme-clair.png" width="900" alt="Liste des jeux offerts avec le thème Clair">
 
 ## 📦 Installation
 

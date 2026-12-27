@@ -11,17 +11,55 @@ use serde_json::json;
 use std::{path::PathBuf, sync::mpsc::Sender, time::Instant};
 use worker::{Cmd, Shared};
 
-// Palette neutre et peu saturée : gris sombres, un bouton principal clair, un vert sauge discret.
-const BG: Color32 = Color32::from_rgb(21, 22, 25);
-const PANEL: Color32 = Color32::from_rgb(26, 27, 31);
-const CARD: Color32 = Color32::from_rgb(33, 35, 40);
-const LINE: Color32 = Color32::from_rgb(48, 50, 56);
-const TEXT: Color32 = Color32::from_rgb(228, 230, 234);
-const DIM: Color32 = Color32::from_rgb(146, 150, 158);
-const ACCENT: Color32 = Color32::from_rgb(132, 190, 160);
-const WARN: Color32 = Color32::from_rgb(222, 176, 112);
-/// Bouton principal : surface claire, texte sombre (sobre et moderne).
-const CTA: Color32 = Color32::from_rgb(234, 236, 239);
+#[derive(Clone, Copy)]
+struct Palette {
+    bg: Color32, panel: Color32, card: Color32, line: Color32, text: Color32,
+    dim: Color32, accent: Color32, warn: Color32, cta: Color32, btn: Color32, btn_hi: Color32,
+}
+
+const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
+    Color32::from_rgb(r, g, b)
+}
+
+/// Thèmes. Le premier est l'original ; les autres ne changent que les couleurs.
+/// `cta` est le bouton principal (son texte prend la couleur `bg`, donc toujours contrastée).
+const THEMES: &[(&str, Palette)] = &[
+    ("Patate (sombre)", Palette { bg: rgb(21, 22, 25), panel: rgb(26, 27, 31), card: rgb(33, 35, 40), line: rgb(48, 50, 56), text: rgb(228, 230, 234), dim: rgb(146, 150, 158), accent: rgb(132, 190, 160), warn: rgb(222, 176, 112), cta: rgb(234, 236, 239), btn: rgb(44, 46, 52), btn_hi: rgb(55, 58, 65) }),
+    ("Clair", Palette { bg: rgb(245, 246, 248), panel: rgb(237, 239, 242), card: rgb(255, 255, 255), line: rgb(214, 217, 222), text: rgb(28, 30, 34), dim: rgb(104, 110, 120), accent: rgb(44, 130, 92), warn: rgb(150, 104, 24), cta: rgb(38, 40, 46), btn: rgb(232, 234, 238), btn_hi: rgb(222, 225, 230) }),
+    ("Océan", Palette { bg: rgb(16, 22, 31), panel: rgb(21, 29, 41), card: rgb(27, 37, 51), line: rgb(44, 58, 76), text: rgb(221, 231, 240), dim: rgb(134, 150, 168), accent: rgb(92, 170, 212), warn: rgb(222, 176, 112), cta: rgb(224, 235, 244), btn: rgb(34, 46, 62), btn_hi: rgb(44, 58, 78) }),
+    ("Ambre", Palette { bg: rgb(27, 23, 19), panel: rgb(34, 29, 23), card: rgb(42, 36, 29), line: rgb(60, 52, 42), text: rgb(236, 227, 214), dim: rgb(170, 156, 138), accent: rgb(214, 160, 88), warn: rgb(224, 150, 86), cta: rgb(238, 229, 216), btn: rgb(52, 45, 36), btn_hi: rgb(64, 55, 44) }),
+];
+
+thread_local! {
+    static PALETTE: std::cell::Cell<Palette> = const { std::cell::Cell::new(THEMES[0].1) };
+}
+
+/// Couleurs du thème courant (lues à chaque dessin).
+fn pal() -> Palette {
+    PALETTE.with(|p| p.get())
+}
+
+/// Applique au style egui les couleurs dépendantes du thème (à rappeler quand le thème change).
+fn apply_palette(ctx: &egui::Context, p: &Palette) {
+    ctx.all_styles_mut(|s| {
+        // Coches, sélection et bulles d'aide suivent aussi : sinon elles restent en mode sombre sur fond clair.
+        s.visuals = if p.bg.r() > 127 { egui::Visuals::light() } else { egui::Visuals::dark() };
+        s.visuals.panel_fill = p.bg;
+        s.visuals.override_text_color = Some(p.text);
+        s.visuals.hyperlink_color = p.text;
+        s.visuals.widgets.inactive.weak_bg_fill = p.btn;
+        s.visuals.widgets.inactive.bg_fill = p.btn;
+        s.visuals.widgets.hovered.weak_bg_fill = p.btn_hi;
+        let w = &mut s.visuals.widgets;
+        for state in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            state.corner_radius = 4.into();
+        }
+        for state in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+            state.bg_stroke = egui::Stroke::new(1.0, p.line);
+        }
+        s.visuals.text_edit_bg_color = Some(p.bg);
+    });
+}
 
 enum Mode {
     Normal,
@@ -40,6 +78,7 @@ const RELEASES_URL: &str = "https://github.com/TikGaming/potato-claimer/releases
 
 /// Notes de version (version, date de création, notes), de la plus récente à la plus ancienne.
 const CHANGELOG: &[(&str, &str, &[&str])] = &[
+    ("1.5", "27/12/2026", &["Quatre thèmes de couleurs au choix dans les Paramètres : Patate (sombre), Clair, Océan et Ambre."]),
     ("1.4", "27/12/2026", &[
         "Recherche de mises à jour au démarrage, avec un lien vers la dernière version sur GitHub.",
         "Si la vérification échoue, l'appli le dit au lieu d'annoncer que tout est à jour.",
@@ -121,6 +160,8 @@ struct App {
     hovered: bool,
     clicked: bool,
     tab: Tab,
+    /// Dernier thème appliqué au style egui, pour ne le refaire qu'au changement.
+    applied_theme: usize,
 }
 
 impl App {
@@ -128,28 +169,14 @@ impl App {
         ctx.set_theme(egui::Theme::Dark);
         ctx.set_fonts(fonts());
         ctx.all_styles_mut(|s| {
-            s.visuals.panel_fill = BG;
-            s.visuals.override_text_color = Some(TEXT);
-            s.visuals.hyperlink_color = TEXT;
-            // Boutons secondaires : gris neutres, discrets, avec une fine bordure.
-            s.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(44, 46, 52);
-            s.visuals.widgets.inactive.bg_fill = Color32::from_rgb(44, 46, 52);
-            s.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(55, 58, 65);
-            let w = &mut s.visuals.widgets;
-            for state in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
-                state.corner_radius = 4.into();
-            }
-            // Fine bordure seulement sur les boutons et champs, pas les libellés ni les traits.
-            for state in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
-                state.bg_stroke = egui::Stroke::new(1.0, LINE);
-            }
-            s.visuals.text_edit_bg_color = Some(BG);
+            // Tailles et espacements seulement ; le reste vient de apply_palette.
             s.spacing.item_spacing = egui::vec2(8.0, 9.0);
             s.spacing.button_padding = egui::vec2(13.0, 7.0);
             for font in s.text_styles.values_mut() {
                 font.size *= 1.12;
             }
         });
+        apply_palette(ctx, &THEMES[0].1);
         egui_extras::install_image_loaders(ctx);
         let normal = matches!(mode, Mode::Normal);
         if normal {
@@ -178,6 +205,7 @@ impl App {
             hovered: false,
             clicked: false,
             tab: Tab::Games,
+            applied_theme: 0,
         }
     }
 
@@ -210,9 +238,9 @@ impl App {
 
     fn chooser(&mut self, ui: &mut egui::Ui, data: &std::path::Path) {
         ui.label(bold("Vos coffres").size(26.0));
-        ui.label(RichText::new("Chaque coffre garde ses propres comptes connectés, derrière son mot de passe.").color(DIM));
+        ui.label(RichText::new("Chaque coffre garde ses propres comptes connectés, derrière son mot de passe.").color(pal().dim));
         if !self.gate_error.is_empty() {
-            ui.label(RichText::new(&self.gate_error).color(WARN));
+            ui.label(RichText::new(&self.gate_error).color(pal().warn));
         }
         ui.add_space(12.0);
         // Copie : on peut alors modifier `self` (nom, renommage) dans la boucle.
@@ -297,7 +325,7 @@ impl App {
         });
         match vault::state(file, keys) {
             Ok(vault::State::Locked(left)) => {
-                ui.label(RichText::new("Tapez le mot de passe de ce coffre.").color(DIM));
+                ui.label(RichText::new("Tapez le mot de passe de ce coffre.").color(pal().dim));
                 ui.add_space(10.0);
                 let field = egui::TextEdit::singleline(&mut self.passwords[0]).password(true).hint_text("Mot de passe").desired_width(f32::INFINITY);
                 let field = ui.add(field.margin(egui::Margin::same(10)));
@@ -310,14 +338,14 @@ impl App {
                     ui.ctx().request_repaint();
                 }
                 if !self.gate_error.is_empty() {
-                    ui.label(RichText::new(&self.gate_error).color(WARN));
+                    ui.label(RichText::new(&self.gate_error).color(pal().warn));
                 }
                 ui.add_space(6.0);
-                ui.label(bold(format!("Essais restants : {left} sur {max}")).color(if left == max { TEXT } else { WARN }));
-                ui.label(RichText::new(format!("Après {max} erreurs de suite, ce coffre et ses comptes connectés sont effacés pour toujours. Un mot de passe oublié ne se récupère pas. Cette limite protège contre quelqu'un qui tente des mots de passe ici, pas contre un logiciel malveillant déjà présent sur votre session Windows.")).color(DIM).small());
+                ui.label(bold(format!("Essais restants : {left} sur {max}")).color(if left == max { pal().text } else { pal().warn }));
+                ui.label(RichText::new(format!("Après {max} erreurs de suite, ce coffre et ses comptes connectés sont effacés pour toujours. Un mot de passe oublié ne se récupère pas. Cette limite protège contre quelqu'un qui tente des mots de passe ici, pas contre un logiciel malveillant déjà présent sur votre session Windows.")).color(pal().dim).small());
             }
             Ok(vault::State::Foreign) => {
-                ui.label(RichText::new("Ce coffre ne s'ouvre pas ici : c'est une copie, ou il vient d'un autre PC ou d'une autre session Windows. Vous pouvez le remplacer par un coffre neuf, pour toujours.").color(DIM));
+                ui.label(RichText::new("Ce coffre ne s'ouvre pas ici : c'est une copie, ou il vient d'un autre PC ou d'une autre session Windows. Vous pouvez le remplacer par un coffre neuf, pour toujours.").color(pal().dim));
                 ui.add_space(10.0);
                 if ui.add(primary("Remplacer par un coffre neuf").min_size(egui::vec2(430.0, 38.0))).clicked() {
                     self.creating = Some(file.to_path_buf());
@@ -330,7 +358,7 @@ impl App {
             // Effacé ou disparu entre-temps : retour à la liste.
             Ok(vault::State::New) => self.back_to_list(),
             Err(e) => {
-                ui.label(RichText::new(e).color(WARN));
+                ui.label(RichText::new(e).color(pal().warn));
             }
         }
     }
@@ -343,7 +371,7 @@ impl App {
             }
             ui.label(bold("Nouveau coffre").size(24.0));
         });
-        ui.label(RichText::new("Donnez-lui un nom et un mot de passe. Il chiffre ses comptes et son mot de passe sera demandé pour l'ouvrir.").color(DIM));
+        ui.label(RichText::new("Donnez-lui un nom et un mot de passe. Il chiffre ses comptes et son mot de passe sera demandé pour l'ouvrir.").color(pal().dim));
         ui.add_space(10.0);
         let nom = egui::TextEdit::singleline(&mut self.new_name).hint_text("Nom du coffre (ex. Perso)").desired_width(f32::INFINITY);
         let nom = ui.add(nom.margin(egui::Margin::same(10)));
@@ -361,10 +389,10 @@ impl App {
             ui.ctx().request_repaint();
         }
         if !self.gate_error.is_empty() {
-            ui.label(RichText::new(&self.gate_error).color(WARN));
+            ui.label(RichText::new(&self.gate_error).color(pal().warn));
         }
         ui.add_space(6.0);
-        ui.label(RichText::new(format!("Après {} erreurs de mot de passe de suite, le coffre est effacé pour toujours.", vault::MAX_TRIES)).color(DIM).small());
+        ui.label(RichText::new(format!("Après {} erreurs de mot de passe de suite, le coffre est effacé pour toujours.", vault::MAX_TRIES)).color(pal().dim).small());
     }
 
     fn unlock_chosen(&mut self, file: &std::path::Path, keys: &std::path::Path) {
@@ -449,14 +477,14 @@ impl App {
         ui.horizontal(|ui| {
             ui.label(bold("Mes comptes").size(20.0));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let button = egui::Button::new(RichText::new("Changer de coffre").color(DIM).small()).fill(CARD);
+                let button = egui::Button::new(RichText::new("Changer de coffre").color(pal().dim).small()).fill(pal().card);
                 if ui.add_enabled(idle, button).on_hover_text("Verrouille et revient à la liste des coffres").clicked() {
                     self.relock = true;
                 }
             });
         });
         if !vault_name.is_empty() {
-            ui.label(RichText::new(format!("Coffre : {vault_name}")).color(ACCENT).small());
+            ui.label(RichText::new(format!("Coffre : {vault_name}")).color(pal().accent).small());
         }
         ui.add_space(4.0);
         card().show(ui, |ui| {
@@ -469,7 +497,7 @@ impl App {
                     dot(ui, store);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (button, action) = match account {
-                            Some(_) => (egui::Button::new(RichText::new("Déconnecter").color(DIM).small()).fill(CARD), Cmd::Logout(store)),
+                            Some(_) => (egui::Button::new(RichText::new("Déconnecter").color(pal().dim).small()).fill(pal().card), Cmd::Logout(store)),
                             None => (egui::Button::new("Connecter"), Cmd::Login(store)),
                         };
                         if ui.add_enabled(idle, button).clicked() {
@@ -479,8 +507,8 @@ impl App {
                             ui.spacing_mut().item_spacing.y = 1.0;
                             ui.label(bold(store.name()));
                             let (status, color) = match account {
-                                Some(name) => (format!("Connecté {name}"), ACCENT),
-                                None => ("Non connecté".into(), DIM),
+                                Some(name) => (format!("Connecté {name}"), pal().accent),
+                                None => ("Non connecté".into(), pal().dim),
                             };
                             ui.add(egui::Label::new(RichText::new(status).color(color).small()).truncate());
                         });
@@ -495,16 +523,16 @@ impl App {
             if ui.checkbox(&mut m.saved.auto, bold("Ajouter automatiquement")).changed() {
                 m.save();
             }
-            ui.label(RichText::new("L'appli valide les ajouts gratuits à votre place : vous certifiez avoir plus de 18 ans et acceptez les contrats de licence des jeux.").color(DIM).small());
+            ui.label(RichText::new("L'appli valide les ajouts gratuits à votre place : vous certifiez avoir plus de 18 ans et acceptez les contrats de licence des jeux.").color(pal().dim).small());
         });
         ui.add_space(4.0);
-        egui::CollapsingHeader::new(RichText::new("Bon à savoir").color(DIM)).show_unindented(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new("Bon à savoir").color(pal().dim)).show_unindented(ui, |ui| {
             for help in [
                 format!("Nouvelle recherche toutes les {} h tant que l'appli reste ouverte.", worker::SCAN_EVERY.as_secs() / 3600),
                 "Le mot de passe d'une boutique se tape sur son site, l'appli ne le lit pas.".into(),
                 format!("Vos sessions sont chiffrées dans le dossier « data », et une copie de ce dossier ne s'ouvre pas sur un autre PC. Après {} erreurs du mot de passe de l'appli, elles sont effacées pour toujours.", vault::MAX_TRIES),
             ] {
-                ui.label(RichText::new(help).color(DIM).small());
+                ui.label(RichText::new(help).color(pal().dim).small());
             }
         });
         ui.add_space(10.0);
@@ -513,7 +541,7 @@ impl App {
                 .add(
                     egui::Image::new(egui::include_image!("github.png"))
                         .fit_to_exact_size(egui::vec2(22.0, 22.0))
-                        .tint(DIM)
+                        .tint(pal().dim)
                         .sense(egui::Sense::click()),
                 )
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -530,8 +558,8 @@ impl App {
         match &m.update {
             Some(Ok(Some(v))) => {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("Mise à jour {v}")).color(WARN).small());
-                    if ui.link(RichText::new("Mettre à jour").color(ACCENT).small()).clicked() {
+                    ui.label(RichText::new(format!("Mise à jour {v}")).color(pal().warn).small());
+                    if ui.link(RichText::new("Mettre à jour").color(pal().accent).small()).clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(RELEASES_URL));
                     }
                 });
@@ -539,13 +567,13 @@ impl App {
             // Au repos (pas de release plus récente), on ne montre rien à côté du logo.
             _ if compact => {}
             Some(Ok(None)) => {
-                ui.label(RichText::new("Vous avez la dernière version.").color(DIM).small());
+                ui.label(RichText::new("Vous avez la dernière version.").color(pal().dim).small());
             }
             Some(Err(_)) => {
-                ui.label(RichText::new("Vérification impossible pour le moment.").color(WARN).small());
+                ui.label(RichText::new("Vérification impossible pour le moment.").color(pal().warn).small());
             }
             None => {
-                ui.label(RichText::new("Recherche de mises à jour…").color(DIM).small());
+                ui.label(RichText::new("Recherche de mises à jour…").color(pal().dim).small());
             }
         }
     }
@@ -571,9 +599,23 @@ impl App {
         let shared = self.shared.clone();
         let mut m = shared.lock();
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.label(bold("Thème").size(18.0));
+            ui.add_space(6.0);
+            card().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    for (i, (name, _)) in THEMES.iter().enumerate() {
+                        if ui.selectable_label(m.saved.theme == i, bold(*name)).clicked() {
+                            m.saved.theme = i;
+                            m.save();
+                        }
+                    }
+                });
+            });
+            ui.add_space(14.0);
             let stores = [Store::Epic, Store::Steam, Store::Gog, Store::Itch, Store::IndieGala, Store::Other];
             ui.label(bold("Plateformes affichées").size(18.0));
-            ui.label(RichText::new("Décochez une plateforme pour masquer ses jeux de la liste.").color(DIM).small());
+            ui.label(RichText::new("Décochez une plateforme pour masquer ses jeux de la liste.").color(pal().dim).small());
             ui.add_space(6.0);
             card().show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -604,7 +646,7 @@ impl App {
                 if ui.checkbox(&mut m.saved.hide_owned, bold("Cacher les jeux déjà dans ma bibliothèque")).changed() {
                     m.save();
                 }
-                ui.label(RichText::new("Les jeux déjà ajoutés n'apparaissent plus dans la liste.").color(DIM).small());
+                ui.label(RichText::new("Les jeux déjà ajoutés n'apparaissent plus dans la liste.").color(pal().dim).small());
             });
             ui.add_space(14.0);
             ui.label(bold("Mises à jour").size(18.0));
@@ -616,7 +658,7 @@ impl App {
             ui.add_space(14.0);
             ui.horizontal(|ui| {
                 ui.label(bold("Notes de version").size(18.0));
-                ui.label(RichText::new(format!("version {}", CHANGELOG[0].0)).color(ACCENT).small());
+                ui.label(RichText::new(format!("version {}", CHANGELOG[0].0)).color(pal().accent).small());
             });
             ui.add_space(6.0);
             card().show(ui, |ui| {
@@ -628,10 +670,10 @@ impl App {
                     }
                     ui.horizontal(|ui| {
                         ui.label(bold(format!("Version {ver}")));
-                        ui.label(RichText::new(*date).color(DIM).small());
+                        ui.label(RichText::new(*date).color(pal().dim).small());
                     });
                     for note in *notes {
-                        ui.label(RichText::new(format!("•  {note}")).color(DIM).small());
+                        ui.label(RichText::new(format!("•  {note}")).color(pal().dim).small());
                     }
                 }
             });
@@ -666,11 +708,11 @@ impl App {
                     min => format!("il y a {} h", min / 60),
                 };
                 let sum = format!("{} jeux trouvés, {owned} dans vos bibliothèques. Dernière recherche {ago}.", m.games.len());
-                ui.label(RichText::new(sum).color(DIM));
+                ui.label(RichText::new(sum).color(pal().dim));
             }
         });
         for e in &m.errors {
-            ui.label(RichText::new(e).color(WARN));
+            ui.label(RichText::new(e).color(pal().warn));
         }
         ui.add_space(4.0);
         // Filtre des Paramètres : plateformes masquées et, au choix, jeux déjà possédés.
@@ -683,7 +725,7 @@ impl App {
             for games in visible.chunk_by(|a, b| a.store == b.store) {
                 let store = games[0].store;
                 let name = if store == Store::Other { "Autres boutiques, à récupérer en un clic" } else { store.name() };
-                let title = bold(format!("{name}  ·  {}", games.len())).size(16.0).color(DIM);
+                let title = bold(format!("{name}  ·  {}", games.len())).size(16.0).color(pal().dim);
                 egui::CollapsingHeader::new(title).id_salt(store.id()).default_open(true).show_unindented(ui, |ui| {
                     for g in games {
                         self.row(ui, &m, g, idle);
@@ -692,7 +734,7 @@ impl App {
                 });
                 ui.add_space(6.0);
             }
-            let credit = RichText::new("Autres boutiques qu'Epic et Steam : données GamerPower.com").color(DIM).small();
+            let credit = RichText::new("Autres boutiques qu'Epic et Steam : données GamerPower.com").color(pal().dim).small();
             ui.hyperlink_to(credit, "https://www.gamerpower.com");
         });
     }
@@ -715,9 +757,9 @@ impl App {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(&g.url));
                         }
                     } else if m.saved.owned.contains_key(&g.key()) {
-                        ui.label(bold("Dans la bibliothèque").color(ACCENT));
+                        ui.label(bold("Dans la bibliothèque").color(pal().accent));
                     } else if !m.saved.accounts.contains_key(g.store.id()) {
-                        ui.label(RichText::new(format!("Connectez {}", g.store.name())).color(DIM));
+                        ui.label(RichText::new(format!("Connectez {}", g.store.name())).color(pal().dim));
                     } else {
                         let note = m.notes.get(&g.key());
                         let label = if note.is_some() { "Terminer" } else { "Ajouter" };
@@ -725,7 +767,7 @@ impl App {
                             self.send(Cmd::Claim(g.clone(), note.is_some()));
                         }
                         if let Some(note) = note {
-                            ui.label(RichText::new(note).color(WARN));
+                            ui.label(RichText::new(note).color(pal().warn));
                         }
                     }
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
@@ -750,7 +792,7 @@ impl App {
                         if let [y, mo, d] = g.until.split('-').collect::<Vec<_>>()[..] {
                             info.push(format!("Jusqu'au {d}/{mo}/{y}"));
                         }
-                        ui.add(egui::Label::new(RichText::new(info.join("  ·  ")).color(DIM).small()).truncate());
+                        ui.add(egui::Label::new(RichText::new(info.join("  ·  ")).color(pal().dim).small()).truncate());
                     });
                 });
             });
@@ -818,6 +860,13 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frames += 1;
         self.drawn = (0, 0);
+        // Thème courant (0 par défaut, p.ex. sur l'écran de coffre) ; appliqué au style s'il a changé.
+        let theme = self.shared.lock().saved.theme.min(THEMES.len() - 1);
+        PALETTE.with(|p| p.set(THEMES[theme].1));
+        if self.applied_theme != theme {
+            apply_palette(ui.ctx(), &THEMES[theme].1);
+            self.applied_theme = theme;
+        }
         if std::mem::take(&mut self.relock) {
             let mut m = self.shared.lock();
             if m.busy.is_empty() {
@@ -852,16 +901,16 @@ impl eframe::App for App {
         }
         self.video = None;
         if locked {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(18)).show(ui, |ui| self.gate(ui));
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(pal().bg).inner_margin(18)).show(ui, |ui| self.gate(ui));
             return;
         }
         egui::Panel::left("comptes")
             .exact_size(280.0)
             .resizable(false)
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(14))
+            .frame(egui::Frame::new().fill(pal().panel).inner_margin(14))
             .show(ui, |ui| egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.accounts(ui)));
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(BG).inner_margin(18))
+            .frame(egui::Frame::new().fill(pal().bg).inner_margin(18))
             .show(ui, |ui| self.center(ui));
         self.checks(ui.ctx());
         // Tient « il y a N min » à jour.
@@ -870,7 +919,7 @@ impl eframe::App for App {
 }
 
 fn card() -> egui::Frame {
-    egui::Frame::new().fill(CARD).corner_radius(6).stroke(egui::Stroke::new(1.0, LINE)).inner_margin(13)
+    egui::Frame::new().fill(pal().card).corner_radius(6).stroke(egui::Stroke::new(1.0, pal().line)).inner_margin(13)
 }
 
 /// Ligne de liste à plat : pas de boîte, juste de l'air ; un filet la sépare de la suivante.
@@ -879,7 +928,7 @@ fn flat() -> egui::Frame {
 }
 
 fn primary(label: &str) -> egui::Button<'_> {
-    egui::Button::new(bold(label).color(BG)).fill(CTA).stroke(egui::Stroke::NONE)
+    egui::Button::new(bold(label).color(pal().bg)).fill(pal().cta).stroke(egui::Stroke::NONE)
 }
 
 fn bold(text: impl Into<String>) -> RichText {
@@ -948,7 +997,14 @@ fn potato_icon() -> egui::IconData {
 
 #[cfg(test)]
 mod tests {
-    use super::potato_icon;
+    use super::{THEMES, potato_icon};
+
+    #[test]
+    fn themes_offer_distinct_choices() {
+        assert!(THEMES.len() >= 2, "plusieurs thèmes");
+        // Chaque thème a un fond différent du thème d'origine.
+        assert!(THEMES[1..].iter().all(|(_, p)| p.bg != THEMES[0].1.bg));
+    }
 
     #[test]
     fn icon_is_a_filled_potato_with_eyes() {

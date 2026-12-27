@@ -37,6 +37,8 @@ pub struct Saved {
     pub hidden: BTreeSet<String>,
     /// Cacher les jeux déjà dans la bibliothèque.
     pub hide_owned: bool,
+    /// Index du thème choisi (0 = original).
+    pub theme: usize,
 }
 
 impl Default for Saved {
@@ -49,6 +51,7 @@ impl Default for Saved {
             sessions: BTreeMap::new(),
             hidden: BTreeSet::new(),
             hide_owned: false,
+            theme: 0,
         }
     }
 }
