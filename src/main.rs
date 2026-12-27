@@ -74,10 +74,13 @@ enum Tab {
 }
 
 const REPO_URL: &str = "https://github.com/TikGaming/potato-claimer";
-const RELEASES_URL: &str = "https://github.com/TikGaming/potato-claimer/releases/latest";
 
 /// Notes de version (version, date de création, notes), de la plus récente à la plus ancienne.
 const CHANGELOG: &[(&str, &str, &[&str])] = &[
+    ("1.6", "27/12/2026", &[
+        "Mise à jour automatique : « Mettre à jour » télécharge la nouvelle version depuis GitHub, remplace l'application et la relance toute seule.",
+        "Logo GitHub cliquable, en bas à gauche, vers le code source du projet.",
+    ]),
     ("1.5", "27/12/2026", &["Quatre thèmes de couleurs au choix dans les Paramètres : Patate (sombre), Clair, Océan et Ambre."]),
     ("1.4", "27/12/2026", &[
         "Recherche de mises à jour au démarrage, avec un lien vers la dernière version sur GitHub.",
@@ -180,6 +183,7 @@ impl App {
         egui_extras::install_image_loaders(ctx);
         let normal = matches!(mode, Mode::Normal);
         if normal {
+            worker::clear_old_exe();
             worker::migrate_data();
         }
         let (shared, tx) = worker::start(ctx.clone(), !normal, matches!(mode, Mode::Screenshot(_)), CHANGELOG[0].0);
@@ -559,8 +563,9 @@ impl App {
             Some(Ok(Some(v))) => {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("Mise à jour {v}")).color(pal().warn).small());
+                    // Le clic vaut confirmation : télécharge et remplace l'exe, puis relance.
                     if ui.link(RichText::new("Mettre à jour").color(pal().accent).small()).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(RELEASES_URL));
+                        self.send(Cmd::Update);
                     }
                 });
             }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{BufRead, BufReader, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{Arc, Mutex, MutexGuard, mpsc},
     time::{Duration, Instant},
@@ -21,6 +21,8 @@ pub enum Cmd {
     Logout(Store),
     /// Ajout ; `true` pour ouvrir la fenêtre et laisser la personne terminer.
     Claim(Game, bool),
+    /// Télécharge la dernière version depuis GitHub, remplace l'exe et relance.
+    Update,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -182,6 +184,7 @@ pub fn start(ctx: eframe::egui::Context, dry: bool, scan_now: bool, version: &'s
                 }
                 Cmd::Logout(store) => logout(&s, store),
                 Cmd::Claim(game, visible) => claim(&s, &game, visible),
+                Cmd::Update => update(&s),
             }
             s.edit(|m| m.busy.clear());
         }
@@ -311,6 +314,59 @@ fn claim(s: &Shared, game: &Game, visible: bool) {
     });
 }
 
+/// Adresse de téléchargement du premier fichier .exe de la release GitHub.
+fn exe_asset(release: &serde_json::Value) -> Option<String> {
+    release["assets"]
+        .as_array()?
+        .iter()
+        .find(|a| a["name"].as_str().is_some_and(|n| n.to_lowercase().ends_with(".exe")))
+        .and_then(|a| a["browser_download_url"].as_str())
+        .map(str::to_owned)
+}
+
+/// Met le nouvel exe (déjà téléchargé dans `tmp`) à la place de `exe`, en gardant l'ancien en « .old ».
+/// Sous Windows, un exe en cours peut être renommé mais pas écrasé : on décale donc puis on restaure en cas d'échec.
+fn install(exe: &Path, tmp: &Path) -> std::io::Result<()> {
+    let old = exe.with_extension("exe.old");
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(exe, &old)?;
+    std::fs::rename(tmp, exe).inspect_err(|_| {
+        let _ = std::fs::rename(&old, exe);
+    })
+}
+
+/// Nettoie l'ancien exe laissé par une mise à jour précédente (appelé au démarrage).
+pub fn clear_old_exe() {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::fs::remove_file(exe.with_extension("exe.old"));
+    }
+}
+
+fn update(s: &Shared) {
+    s.edit(|m| m.busy = "Mise à jour en cours…".into());
+    let done = (|| -> Result<PathBuf, String> {
+        let release = feeds::get("https://api.github.com/repos/TikGaming/potato-claimer/releases/latest")
+            .map_err(|_| "dernière version introuvable sur GitHub".to_string())?;
+        let url = exe_asset(&release).ok_or("aucun fichier .exe dans la dernière version")?;
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let tmp = exe.with_extension("new");
+        feeds::download_to(&url, &tmp)?;
+        install(&exe, &tmp).map_err(|e| format!("remplacement du fichier impossible : {e}"))?;
+        Ok(exe)
+    })();
+    match done {
+        // Nouvel exe en place : on le lance et on quitte pour qu'il prenne le relais.
+        Ok(exe) => {
+            let _ = Command::new(&exe).spawn();
+            std::process::exit(0);
+        }
+        Err(e) => s.edit(|m| {
+            m.errors.push(format!("Mise à jour échouée : {e}."));
+            m.busy.clear();
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,5 +383,29 @@ mod tests {
         s.hide_owned = true;
         s.owned.insert(epic.key(), epic.title.clone());
         assert!(!s.shows(&epic), "jeu déjà possédé masqué");
+    }
+
+    #[test]
+    fn update_picks_the_exe_asset() {
+        let r = serde_json::json!({"assets": [
+            {"name": "notes.txt", "browser_download_url": "u1"},
+            {"name": "App.EXE", "browser_download_url": "u2"},
+        ]});
+        assert_eq!(exe_asset(&r).as_deref(), Some("u2"));
+        assert_eq!(exe_asset(&serde_json::json!({"assets": []})), None);
+    }
+
+    #[test]
+    fn install_swaps_exe_and_keeps_backup() {
+        let dir = std::env::temp_dir().join(format!("pfgc-upd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (exe, tmp) = (dir.join("app.exe"), dir.join("app.new"));
+        std::fs::write(&exe, b"ancien").unwrap();
+        std::fs::write(&tmp, b"nouveau").unwrap();
+        install(&exe, &tmp).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"nouveau");
+        assert_eq!(std::fs::read(exe.with_extension("exe.old")).unwrap(), b"ancien");
+        assert!(!tmp.exists(), "le fichier temporaire a été déplacé");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

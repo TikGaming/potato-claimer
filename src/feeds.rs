@@ -115,8 +115,16 @@ fn agent(redirects: u32) -> ureq::Agent {
         .into()
 }
 
-fn get(url: &str) -> Result<Value, String> {
+pub fn get(url: &str) -> Result<Value, String> {
     agent(5).get(url).call().and_then(|mut r| r.body_mut().read_json()).map_err(|e| e.to_string())
+}
+
+/// Télécharge `url` (suivant les redirections) directement dans `path`, en flux (gros fichiers).
+pub fn download_to(url: &str, path: &std::path::Path) -> Result<(), String> {
+    let mut resp = agent(5).get(url).call().map_err(|e| e.to_string())?;
+    let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    std::io::copy(&mut resp.body_mut().as_reader(), &mut file).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn text(v: &Value) -> String {
