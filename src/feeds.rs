@@ -121,7 +121,9 @@ pub fn get(url: &str) -> Result<Value, String> {
 
 /// Télécharge `url` (suivant les redirections) directement dans `path`, en flux (gros fichiers).
 pub fn download_to(url: &str, path: &std::path::Path) -> Result<(), String> {
-    let mut resp = agent(5).get(url).call().map_err(|e| e.to_string())?;
+    // Les 20 s habituelles couperaient le téléchargement sur une connexion lente.
+    let request = agent(5).get(url).config().timeout_global(Some(Duration::from_secs(900))).build();
+    let mut resp = request.call().map_err(|e| e.to_string())?;
     let mut file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     std::io::copy(&mut resp.body_mut().as_reader(), &mut file).map_err(|e| e.to_string())?;
     Ok(())

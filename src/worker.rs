@@ -314,14 +314,20 @@ fn claim(s: &Shared, game: &Game, visible: bool) {
     });
 }
 
-/// Adresse de téléchargement du premier fichier .exe de la release GitHub.
-fn exe_asset(release: &serde_json::Value) -> Option<String> {
-    release["assets"]
+/// Adresse et empreinte (« sha256:… ») du premier fichier .exe de la release GitHub.
+fn exe_asset(release: &serde_json::Value) -> Option<(String, String)> {
+    let asset = release["assets"]
         .as_array()?
         .iter()
-        .find(|a| a["name"].as_str().is_some_and(|n| n.to_lowercase().ends_with(".exe")))
-        .and_then(|a| a["browser_download_url"].as_str())
-        .map(str::to_owned)
+        .find(|a| a["name"].as_str().is_some_and(|n| n.to_lowercase().ends_with(".exe")))?;
+    Some((asset["browser_download_url"].as_str()?.to_owned(), asset["digest"].as_str()?.to_owned()))
+}
+
+/// Un fichier tronqué ou abîmé ne doit jamais remplacer l'appli.
+fn matches_digest(bytes: &[u8], digest: &str) -> bool {
+    let hash = ring::digest::digest(&ring::digest::SHA256, bytes);
+    let hex: String = hash.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    digest.strip_prefix("sha256:").is_some_and(|d| d.eq_ignore_ascii_case(&hex))
 }
 
 /// Met le nouvel exe (déjà téléchargé dans `tmp`) à la place de `exe`, en gardant l'ancien en « .old ».
@@ -347,10 +353,14 @@ fn update(s: &Shared) {
     let done = (|| -> Result<PathBuf, String> {
         let release = feeds::get("https://api.github.com/repos/TikGaming/potato-claimer/releases/latest")
             .map_err(|_| "dernière version introuvable sur GitHub".to_string())?;
-        let url = exe_asset(&release).ok_or("aucun fichier .exe dans la dernière version")?;
+        let (url, digest) = exe_asset(&release).ok_or("aucun fichier .exe dans la dernière version")?;
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let tmp = exe.with_extension("new");
         feeds::download_to(&url, &tmp)?;
+        if !matches_digest(&std::fs::read(&tmp).map_err(|e| e.to_string())?, &digest) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err("fichier téléchargé incomplet ou modifié".into());
+        }
         install(&exe, &tmp).map_err(|e| format!("remplacement du fichier impossible : {e}"))?;
         Ok(exe)
     })();
@@ -389,10 +399,17 @@ mod tests {
     fn update_picks_the_exe_asset() {
         let r = serde_json::json!({"assets": [
             {"name": "notes.txt", "browser_download_url": "u1"},
-            {"name": "App.EXE", "browser_download_url": "u2"},
+            {"name": "App.EXE", "browser_download_url": "u2", "digest": "sha256:aa"},
         ]});
-        assert_eq!(exe_asset(&r).as_deref(), Some("u2"));
+        assert_eq!(exe_asset(&r), Some(("u2".into(), "sha256:aa".into())));
         assert_eq!(exe_asset(&serde_json::json!({"assets": []})), None);
+    }
+
+    #[test]
+    fn digest_rejects_damaged_or_unverified_files() {
+        let abc = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert!(matches_digest(b"abc", abc));
+        assert!(!matches_digest(b"ab", abc) && !matches_digest(b"abc", ""));
     }
 
     #[test]

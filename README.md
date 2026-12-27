@@ -6,7 +6,7 @@
 
 **Trouve les jeux PC offerts en ce moment et les ajoute à vos bibliothèques.**
 
-![Version](https://img.shields.io/badge/version-1.5-84BEA0)
+![Version](https://img.shields.io/badge/version-1.6-84BEA0)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-édition%202024-B7410E?logo=rust&logoColor=white)
 ![Interface](https://img.shields.io/badge/interface-egui-84BEA0)
@@ -36,7 +36,7 @@ Elle ne retient que les jeux à **0**, c'est-à-dire avec une remise de 100 %.
 | 🖼️ **Liste claire** | Miniature, prix habituel et date de fin de chaque jeu, classés par boutique. |
 | 🎛️ **Filtres** | Masquez des plateformes ou les jeux déjà dans votre bibliothèque. |
 | 🎨 **Thèmes** | Patate (sombre), Clair, Océan ou Ambre, au choix. |
-| 🔔 **Mises à jour** | Au démarrage, l'appli vérifie si une version plus récente est publiée sur GitHub. Rien ne s'installe tout seul. |
+| 🔔 **Mises à jour** | L'appli cherche une nouvelle version au démarrage. En un clic, elle la télécharge depuis GitHub, vérifie son empreinte, puis se remplace et redémarre. Rien ne s'installe sans votre clic. |
 | 🔐 **Coffres chiffrés** | Plusieurs coffres nommés, chacun avec ses comptes et son mot de passe. |
 | 🙋 **Reprise à la main** | Si une boutique demande un captcha ou une date de naissance, le bouton « Terminer » vous laisse finir. |
 
