@@ -77,6 +77,7 @@ const REPO_URL: &str = "https://github.com/TikGaming/potato-claimer";
 
 /// Notes de version (version, date de création, notes), de la plus récente à la plus ancienne.
 const CHANGELOG: &[(&str, &str, &[&str])] = &[
+    ("1.6.1", "27/12/2026", &["Le numéro de version est affiché en haut, à côté du nom de l'application."]),
     ("1.6", "27/12/2026", &[
         "Mise à jour automatique : « Mettre à jour » télécharge la nouvelle version depuis GitHub, remplace l'application et la relance toute seule.",
         "Logo GitHub cliquable, en bas à gauche, vers le code source du projet.",
@@ -124,8 +125,11 @@ fn main() -> eframe::Result {
         ["--self-test", file] => Mode::SelfTest(file.into()),
         _ => Mode::Normal,
     };
-    let mut viewport =
-        egui::ViewportBuilder::default().with_inner_size([1040.0, 700.0]).with_min_inner_size([840.0, 480.0]).with_icon(potato_icon());
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(format!("Potatoe Free Game Claimer  v{}", CHANGELOG[0].0))
+        .with_inner_size([1040.0, 700.0])
+        .with_min_inner_size([840.0, 480.0])
+        .with_icon(potato_icon());
     if !matches!(mode, Mode::Normal) {
         viewport = viewport.with_active(false).with_window_level(egui::WindowLevel::AlwaysOnBottom);
     }

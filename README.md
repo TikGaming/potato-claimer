@@ -6,7 +6,7 @@
 
 **Trouve les jeux PC offerts en ce moment et les ajoute à vos bibliothèques.**
 
-![Version](https://img.shields.io/badge/version-1.6-84BEA0)
+![Version](https://img.shields.io/badge/version-1.6.1-84BEA0)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-édition%202024-B7410E?logo=rust&logoColor=white)
 ![Interface](https://img.shields.io/badge/interface-egui-84BEA0)
