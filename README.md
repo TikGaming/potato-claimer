@@ -6,7 +6,7 @@
 
 **Trouve les jeux PC offerts en ce moment et les ajoute à vos bibliothèques.**
 
-![Version](https://img.shields.io/badge/version-1.6.1-84BEA0)
+![Version](https://img.shields.io/badge/version-1.6.2-84BEA0)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![Rust](https://img.shields.io/badge/Rust-édition%202024-B7410E?logo=rust&logoColor=white)
 ![Interface](https://img.shields.io/badge/interface-egui-84BEA0)
@@ -62,6 +62,10 @@ Certaines offres Steam sont des clés à retirer sur un autre site. Elles sont s
 **Onglet Paramètres** : thème, plateformes affichées, jeux déjà possédés, mises à jour et notes de version.
 
 <img src="docs/parametres.png" width="900" alt="Onglet Paramètres : choix du thème, une case par plateforme et option pour cacher les jeux possédés">
+
+**Notes de version**, dans les Paramètres
+
+<img src="docs/notes.png" width="900" alt="Notes de version dans les Paramètres, de la 1.6.2 aux versions précédentes">
 
 **Thème Clair**
 

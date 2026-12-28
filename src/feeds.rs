@@ -177,11 +177,13 @@ fn parse_epic(v: &Value) -> Result<Vec<Game>, String> {
             let kind = if e["offerType"] == "BUNDLE" { "bundles" } else { "p" };
             let worth = text(&e["price"]["totalPrice"]["fmtPrice"]["originalPrice"]);
             let imgs = e["keyImages"].as_array();
-            let image = ["OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall"]
+            let src = ["OfferImageWide", "DieselStoreFrontWide", "Thumbnail", "OfferImageTall"]
                 .into_iter()
                 .find_map(|t| imgs?.iter().find(|i| i["type"] == t).and_then(|i| i["url"].as_str()))
-                .unwrap_or_default()
-                .to_owned();
+                .unwrap_or_default();
+            // Les images Epic font 2560×1440 ; on les demande en vignette au CDN (affichées en 72×40) :
+            // bien moins de RAM et de téléchargement, sans perte visible.
+            let image = if src.is_empty() || src.contains('?') { src.to_owned() } else { format!("{src}?h=90&w=160&resize=1&quality=medium") };
             Some(Game {
                 store: Store::Epic,
                 shop: Store::Epic.name().into(),
@@ -289,6 +291,7 @@ mod tests {
         let offer = |pct| json!([{"promotionalOffers":[{"endDate":"2026-12-27T16:00:00.000Z","discountSetting":{"discountPercentage":pct}}]}]);
         let game = |title, now, price| {
             json!({"title":title,"productSlug":"[]","urlSlug":title,"offerMappings":[],"catalogNs":{"mappings":[]},
+                "keyImages":[{"type":"OfferImageWide","url":"https://cdn1.epicgames.com/x.png"}],
                 "price":{"totalPrice":{"discountPrice":price,"fmtPrice":{"originalPrice":"0"}}},
                 "promotions":{"promotionalOffers":now,"upcomingPromotionalOffers":[]}})
         };
@@ -300,6 +303,8 @@ mod tests {
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].url, "https://store.epicgames.com/en-US/p/libre");
         assert_eq!(games[0].until, "2026-12-27");
+        // L'image Epic est demandée en vignette au CDN (économie de RAM).
+        assert_eq!(games[0].image, "https://cdn1.epicgames.com/x.png?h=90&w=160&resize=1&quality=medium");
         assert!(parse_epic(&json!({})).is_err());
     }
 

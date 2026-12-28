@@ -77,6 +77,7 @@ const REPO_URL: &str = "https://github.com/TikGaming/potato-claimer";
 
 /// Notes de version (version, date de création, notes), de la plus récente à la plus ancienne.
 const CHANGELOG: &[(&str, &str, &[&str])] = &[
+    ("1.6.2", "28/12/2026", &["Moins de mémoire utilisée : les images des jeux Epic sont téléchargées en petit format."]),
     ("1.6.1", "27/12/2026", &["Le numéro de version est affiché en haut, à côté du nom de l'application."]),
     ("1.6", "27/12/2026", &[
         "Mise à jour automatique : « Mettre à jour » télécharge la nouvelle version depuis GitHub, remplace l'application et la relance toute seule.",
